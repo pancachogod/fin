@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FinanzApp - Control de Finanzas Personales</title>
+    <meta name="description" content="Aplicación de finanzas personales para controlar tu sueldo y gastos de forma inteligente">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Splash Screen -->
+    <div id="splash-screen" class="splash-screen">
+        <div class="splash-content">
+            <div class="splash-icon">
+                <i class="fas fa-wallet"></i>
+            </div>
+            <h1 class="splash-title">FinanzApp</h1>
+            <p class="splash-subtitle">Tu dinero, bajo control</p>
+            <div class="splash-loader">
+                <div class="loader-bar"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="app" class="app hidden">
+        <!-- Setup Screen -->
+        <div id="setup-screen" class="screen setup-screen">
+            <div class="setup-bg-orbs">
+                <div class="orb orb-1"></div>
+                <div class="orb orb-2"></div>
+                <div class="orb orb-3"></div>
+            </div>
+            <div class="setup-content">
+                <div class="setup-icon-wrapper">
+                    <div class="setup-icon">
+                        <i class="fas fa-coins"></i>
+                    </div>
+                </div>
+                <h1 id="setup-title" class="setup-title">¡Bienvenido!</h1>
+                <p id="setup-description" class="setup-description">Configura tu sueldo mensual para comenzar a controlar tus finanzas</p>
+                <div class="setup-form">
+                    <div class="input-group">
+                        <label for="salary-input">Sueldo Mensual</label>
+                        <div class="input-wrapper">
+                            <span class="input-prefix">$</span>
+                            <input type="number" id="salary-input" placeholder="0.00" min="0" step="0.01">
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <label for="currency-select">Moneda</label>
+                        <div class="select-wrapper">
+                            <select id="currency-select">
+                                <option value="MXN">🇲🇽 MXN - Peso Mexicano</option>
+                                <option value="USD">🇺🇸 USD - Dólar</option>
+                                <option value="EUR">🇪🇺 EUR - Euro</option>
+                                <option value="COP">🇨🇴 COP - Peso Colombiano</option>
+                                <option value="ARS">🇦🇷 ARS - Peso Argentino</option>
+                                <option value="CLP">🇨🇱 CLP - Peso Chileno</option>
+                                <option value="PEN">🇵🇪 PEN - Sol Peruano</option>
+                            </select>
+                            <i class="fas fa-chevron-down select-arrow"></i>
+                        </div>
+                    </div>
+                    <button id="start-btn" class="btn-primary" disabled>
+                        <span>Comenzar</span>
+                        <i class="fas fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard Screen -->
+        <div id="dashboard-screen" class="screen dashboard-screen hidden">
+            <!-- Header -->
+            <header class="dashboard-header">
+                <div class="header-top">
+                    <div class="header-greeting">
+                        <p class="greeting-text" id="greeting-text">Buenas noches</p>
+                        <h2 class="greeting-date" id="greeting-date"></h2>
+                    </div>
+                    <button id="settings-btn" class="icon-btn" aria-label="Configuración">
+                        <i class="fas fa-cog"></i>
+                    </button>
+                </div>
+
+                <!-- Balance Card -->
+                <div class="balance-card">
+                    <div class="balance-card-bg"></div>
+                    <div class="balance-card-content">
+                        <p class="balance-label">Saldo Disponible</p>
+                        <h1 class="balance-amount" id="balance-amount">$0.00</h1>
+                        <div class="balance-bar-wrapper">
+                            <div class="balance-bar">
+                                <div class="balance-bar-fill" id="balance-bar-fill"></div>
+                            </div>
+                            <div class="balance-bar-labels">
+                                <span id="spent-label">Gastado: $0</span>
+                                <span id="total-label">Sueldo: $0</span>
+                            </div>
+                        </div>
+                        <div class="balance-stats">
+                            <div class="stat">
+                                <div class="stat-icon income">
+                                    <i class="fas fa-arrow-up"></i>
+                                </div>
+                                <div class="stat-info">
+                                    <span class="stat-label">Sueldo</span>
+                                    <span class="stat-value" id="stat-income">$0</span>
+                                </div>
+                            </div>
+                            <div class="stat-divider"></div>
+                            <div class="stat">
+                                <div class="stat-icon expense">
+                                    <i class="fas fa-arrow-down"></i>
+                                </div>
+                                <div class="stat-info">
+                                    <span class="stat-label">Gastos</span>
+                                    <span class="stat-value" id="stat-expense">$0</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Content -->
+            <main class="dashboard-content">
+                <!-- Categories Section -->
+                <section class="section">
+                    <div class="section-header">
+                        <h3>Categorías de Gastos</h3>
+                    </div>
+                    <div class="categories-grid" id="categories-grid">
+                        <!-- Categories will be rendered by JS -->
+                    </div>
+                </section>
+
+                <!-- Recent Transactions -->
+                <section class="section">
+                    <div class="section-header">
+                        <h3>Últimos Movimientos</h3>
+                        <button id="see-all-btn" class="link-btn">Ver todo</button>
+                    </div>
+                    <div class="transactions-list" id="transactions-list">
+                        <div class="empty-state" id="empty-transactions">
+                            <div class="empty-icon">
+                                <i class="fas fa-receipt"></i>
+                            </div>
+                            <p>No hay movimientos aún</p>
+                            <span>Toca + para agregar tu primer gasto</span>
+                        </div>
+                    </div>
+                </section>
+            </main>
+
+            <!-- FAB Button -->
+            <button id="fab-btn" class="fab" aria-label="Agregar gasto">
+                <i class="fas fa-plus"></i>
+            </button>
+
+            <!-- Bottom Navigation -->
+            <nav class="bottom-nav">
+                <button class="nav-item active" data-tab="home" id="nav-home">
+                    <i class="fas fa-home"></i>
+                    <span>Inicio</span>
+                </button>
+                <button class="nav-item" data-tab="stats" id="nav-stats">
+                    <i class="fas fa-chart-pie"></i>
+                    <span>Estadísticas</span>
+                </button>
+                <button class="nav-item" data-tab="history" id="nav-history">
+                    <i class="fas fa-clock-rotate-left"></i>
+                    <span>Historial</span>
+                </button>
+            </nav>
+        </div>
+
+        <!-- Add Expense Modal -->
+        <div id="expense-modal" class="modal hidden">
+            <div class="modal-overlay" id="modal-overlay"></div>
+            <div class="modal-sheet">
+                <div class="modal-handle"></div>
+                <div class="modal-header">
+                    <h2>Nuevo Gasto</h2>
+                    <button id="close-modal-btn" class="icon-btn-small" aria-label="Cerrar">
+                        <i class="fas fa-xmark"></i>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div class="amount-display">
+                        <span class="amount-currency">$</span>
+                        <input type="number" id="expense-amount" class="amount-input" placeholder="0.00" min="0" step="0.01">
+                    </div>
+                    <div class="input-group">
+                        <label for="expense-description">Descripción</label>
+                        <input type="text" id="expense-description" placeholder="¿En qué gastaste?" maxlength="50">
+                    </div>
+                    <div class="input-group">
+                        <label>Categoría</label>
+                        <div class="category-selector" id="category-selector">
+                            <!-- Categories rendered by JS -->
+                        </div>
+                    </div>
+                    <button id="save-expense-btn" class="btn-primary btn-full" disabled>
+                        <i class="fas fa-check"></i>
+                        <span>Guardar Gasto</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stats Screen -->
+        <div id="stats-screen" class="screen stats-screen hidden">
+            <header class="screen-header">
+                <button id="stats-back-btn" class="icon-btn" aria-label="Volver">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+                <h2>Estadísticas</h2>
+                <div style="width:40px"></div>
+            </header>
+            <div class="stats-content">
+                <div class="donut-chart-wrapper">
+                    <canvas id="donut-chart" width="220" height="220"></canvas>
+                    <div class="donut-center">
+                        <span class="donut-label">Total Gastos</span>
+                        <span class="donut-value" id="donut-total">$0</span>
+                    </div>
+                </div>
+                <div class="stats-legend" id="stats-legend">
+                    <!-- Rendered by JS -->
+                </div>
+                <div class="stats-breakdown" id="stats-breakdown">
+                    <!-- Rendered by JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- History Screen -->
+        <div id="history-screen" class="screen history-screen hidden">
+            <header class="screen-header">
+                <button id="history-back-btn" class="icon-btn" aria-label="Volver">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+                <h2>Historial Completo</h2>
+                <div style="width:40px"></div>
+            </header>
+            <div class="history-content">
+                <div class="history-filters">
+                    <button class="filter-chip active" data-filter="all">Todos</button>
+                    <button class="filter-chip" data-filter="food">🍔 Comida</button>
+                    <button class="filter-chip" data-filter="clothing">👕 Ropa</button>
+                    <button class="filter-chip" data-filter="transport">🚗 Transporte</button>
+                    <button class="filter-chip" data-filter="entertainment">🎮 Ocio</button>
+                    <button class="filter-chip" data-filter="health">💊 Salud</button>
+                    <button class="filter-chip" data-filter="home">🏠 Hogar</button>
+                    <button class="filter-chip" data-filter="education">📚 Educación</button>
+                    <button class="filter-chip" data-filter="other">📦 Otros</button>
+                </div>
+                <div class="history-list" id="history-list">
+                    <!-- Rendered by JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Settings Modal -->
+        <div id="settings-modal" class="modal hidden">
+            <div class="modal-overlay" id="settings-overlay"></div>
+            <div class="modal-sheet">
+                <div class="modal-handle"></div>
+                <div class="modal-header">
+                    <h2>Configuración</h2>
+                    <button id="close-settings-btn" class="icon-btn-small" aria-label="Cerrar">
+                        <i class="fas fa-xmark"></i>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div class="settings-group">
+                        <div class="settings-item">
+                            <div class="settings-item-info">
+                                <i class="fas fa-money-bill-wave"></i>
+                                <span>Modificar Sueldo</span>
+                            </div>
+                            <button id="edit-salary-btn" class="link-btn">Editar</button>
+                        </div>
+                        <div class="settings-item" id="edit-salary-form" style="display:none;">
+                            <div class="input-wrapper compact">
+                                <span class="input-prefix">$</span>
+                                <input type="number" id="new-salary-input" placeholder="Nuevo sueldo" min="0" step="0.01">
+                            </div>
+                            <button id="save-salary-btn" class="btn-small">Guardar</button>
+                        </div>
+                        <div class="settings-item">
+                            <div class="settings-item-info">
+                                <i class="fas fa-trash-can"></i>
+                                <span>Borrar todos los gastos</span>
+                            </div>
+                            <button id="clear-expenses-btn" class="link-btn danger">Borrar</button>
+                        </div>
+                        <div class="settings-item">
+                            <div class="settings-item-info">
+                                <i class="fas fa-rotate-left"></i>
+                                <span>Reiniciar todo</span>
+                            </div>
+                            <button id="reset-all-btn" class="link-btn danger">Reiniciar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Confirm Dialog -->
+        <div id="confirm-dialog" class="modal hidden">
+            <div class="modal-overlay" id="confirm-overlay"></div>
+            <div class="confirm-box">
+                <div class="confirm-icon">
+                    <i class="fas fa-triangle-exclamation"></i>
+                </div>
+                <h3 id="confirm-title">¿Estás seguro?</h3>
+                <p id="confirm-message">Esta acción no se puede deshacer.</p>
+                <div class="confirm-actions">
+                    <button id="confirm-cancel" class="btn-secondary">Cancelar</button>
+                    <button id="confirm-accept" class="btn-danger">Confirmar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Toast -->
+        <div id="toast" class="toast hidden">
+            <i class="fas fa-check-circle"></i>
+            <span id="toast-message">Guardado correctamente</span>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
