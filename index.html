@@ -48,7 +48,7 @@
                         <label for="salary-input">Sueldo Mensual</label>
                         <div class="input-wrapper">
                             <span class="input-prefix">$</span>
-                            <input type="number" id="salary-input" placeholder="0.00" min="0" step="0.01">
+                            <input type="text" id="salary-input" placeholder="0" inputmode="decimal" pattern="[0-9.,]*">
                         </div>
                     </div>
                     <div class="input-group">
@@ -194,7 +194,7 @@
                 <div class="modal-body">
                     <div class="amount-display">
                         <span class="amount-currency">$</span>
-                        <input type="number" id="expense-amount" class="amount-input" placeholder="0.00" min="0" step="0.01">
+                        <input type="text" id="expense-amount" class="amount-input" placeholder="0" inputmode="decimal" pattern="[0-9.,]*">
                     </div>
                     <div class="input-group">
                         <label for="expense-description">Descripción</label>
@@ -290,7 +290,7 @@
                         <div class="settings-item" id="edit-salary-form" style="display:none;">
                             <div class="input-wrapper compact">
                                 <span class="input-prefix">$</span>
-                                <input type="number" id="new-salary-input" placeholder="Nuevo sueldo" min="0" step="0.01">
+                                <input type="text" id="new-salary-input" placeholder="Nuevo sueldo" inputmode="decimal" pattern="[0-9.,]*">
                             </div>
                             <button id="save-salary-btn" class="btn-small">Guardar</button>
                         </div>

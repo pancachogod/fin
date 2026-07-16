@@ -25,6 +25,22 @@ function formatMoney(amount) {
   const sym = getCurrencySymbol();
   return sym + Number(amount).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+function parseMoneyInput(value) {
+  const normalized = String(value).replace(/\./g, '').replace(',', '.').replace(/[^\d.]/g, '');
+  return parseFloat(normalized) || 0;
+}
+function formatMoneyInput(value) {
+  if (typeof value === 'number') return value.toLocaleString('es-CO', { maximumFractionDigits: 2 });
+  const raw = String(value).replace(/[^\d,]/g, '');
+  if (!raw) return '';
+  const hasDecimal = raw.includes(',');
+  const [integerPart, ...decimalParts] = raw.split(',');
+  const integer = integerPart.replace(/^0+(?=\d)/, '') || '0';
+  const decimals = decimalParts.join('').slice(0, 2);
+  const formattedInteger = Number(integer).toLocaleString('es-CO', { maximumFractionDigits: 0 });
+  return hasDecimal ? formattedInteger + ',' + decimals : formattedInteger;
+}
+function formatMoneyField(input) { input.value = formatMoneyInput(input.value); }
 function getTotalExpenses() { return state.expenses.reduce((sum, e) => sum + e.amount, 0); }
 function getBalance() { return state.salary - getTotalExpenses(); }
 function getCategoryTotal(catId) { return state.expenses.filter(e => e.category === catId).reduce((s, e) => s + e.amount, 0); }
@@ -55,9 +71,9 @@ function initSetup() {
   const input = $('salary-input');
   const btn = $('start-btn');
   const currSelect = $('currency-select');
-  input.addEventListener('input', () => { btn.disabled = !input.value || parseFloat(input.value) <= 0; });
+  input.addEventListener('input', () => { formatMoneyField(input); btn.disabled = parseMoneyInput(input.value) <= 0; });
   btn.addEventListener('click', () => {
-    const val = parseFloat(input.value);
+    const val = parseMoneyInput(input.value);
     if (val > 0) {
       state.salary = val;
       state.currency = currSelect.value;
@@ -202,13 +218,13 @@ function selectCategory(catId) {
 }
 
 function validateExpenseForm() {
-  const amount = parseFloat($('expense-amount').value);
+  const amount = parseMoneyInput($('expense-amount').value);
   const valid = amount > 0 && state.selectedCategory;
   $('save-expense-btn').disabled = !valid;
 }
 
 function saveExpense() {
-  const amount = parseFloat($('expense-amount').value);
+  const amount = parseMoneyInput($('expense-amount').value);
   const desc = $('expense-description').value.trim();
   if (!amount || amount <= 0 || !state.selectedCategory) return;
   const expense = {
@@ -393,7 +409,7 @@ function initEvents() {
   $('close-modal-btn').addEventListener('click', closeExpenseModal);
   $('modal-overlay').addEventListener('click', closeExpenseModal);
   // Expense form
-  $('expense-amount').addEventListener('input', validateExpenseForm);
+  $('expense-amount').addEventListener('input', () => { formatMoneyField($('expense-amount')); validateExpenseForm(); });
   $('save-expense-btn').addEventListener('click', saveExpense);
   // Nav
   $('nav-home').addEventListener('click', () => { showDashboard(); });
@@ -410,13 +426,14 @@ function initEvents() {
   $('settings-btn').addEventListener('click', openSettings);
   $('close-settings-btn').addEventListener('click', closeSettings);
   $('settings-overlay').addEventListener('click', closeSettings);
+  $('new-salary-input').addEventListener('input', () => { formatMoneyField($('new-salary-input')); });
   $('edit-salary-btn').addEventListener('click', () => {
     const form = $('edit-salary-form');
     form.style.display = form.style.display === 'none' ? 'flex' : 'none';
-    $('new-salary-input').value = state.salary;
+    $('new-salary-input').value = formatMoneyInput(state.salary);
   });
   $('save-salary-btn').addEventListener('click', () => {
-    const val = parseFloat($('new-salary-input').value);
+    const val = parseMoneyInput($('new-salary-input').value);
     if (val > 0) {
       state.salary = val;
       saveState(); closeSettings(); updateBalance(); renderCategories();
