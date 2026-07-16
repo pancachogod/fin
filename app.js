@@ -23,7 +23,7 @@ function saveState() { localStorage.setItem('finanzapp_state', JSON.stringify(st
 function getCurrencySymbol() { return CURRENCY_SYMBOLS[state.currency] || '$'; }
 function formatMoney(amount) {
   const sym = getCurrencySymbol();
-  return sym + Number(amount).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return sym + Number(amount).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 function getTotalExpenses() { return state.expenses.reduce((sum, e) => sum + e.amount, 0); }
 function getBalance() { return state.salary - getTotalExpenses(); }
@@ -249,11 +249,15 @@ function showStats() {
 function drawDonut() {
   const canvas = $('donut-chart');
   const ctx = canvas.getContext('2d');
+  const wrapper = canvas.parentElement;
+  const size = Math.round(wrapper.getBoundingClientRect().width || 220);
   const dpr = window.devicePixelRatio || 1;
-  canvas.width = 220 * dpr; canvas.height = 220 * dpr;
+  canvas.width = size * dpr; canvas.height = size * dpr;
+  canvas.style.width = size + 'px'; canvas.style.height = size + 'px';
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.scale(dpr, dpr);
-  const cx = 110, cy = 110, r = 85, lineW = 22;
-  ctx.clearRect(0, 0, 220, 220);
+  const cx = size / 2, cy = size / 2, r = size * 0.38, lineW = Math.max(20, size * 0.1);
+  ctx.clearRect(0, 0, size, size);
   const total = getTotalExpenses();
   $('donut-total').textContent = formatMoney(total);
   if (total === 0) {
@@ -277,7 +281,7 @@ function renderStatsLegend() {
   const leg = $('stats-legend');
   const cats = CATEGORIES.filter(c => getCategoryTotal(c.id) > 0);
   leg.innerHTML = cats.map(c => `<div class="legend-item">
-    <div class="legend-dot" style="background:${c.color}"></div><span>${c.name}</span>
+    <div class="legend-dot" style="background:${c.color}"></div><span>${c.name}</span><strong>${formatMoney(getCategoryTotal(c.id))}</strong>
   </div>`).join('');
 }
 
@@ -395,6 +399,9 @@ function initEvents() {
   $('nav-home').addEventListener('click', () => { showDashboard(); });
   $('nav-stats').addEventListener('click', () => { showStats(); setActiveNav('stats'); });
   $('nav-history').addEventListener('click', () => { showHistory(); setActiveNav('history'); });
+  window.addEventListener('resize', () => {
+    if (!$('stats-screen').classList.contains('hidden')) drawDonut();
+  });
   $('see-all-btn').addEventListener('click', () => { showHistory(); setActiveNav('history'); });
   // Stats back
   $('stats-back-btn').addEventListener('click', showDashboard);

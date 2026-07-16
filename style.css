@@ -205,12 +205,14 @@ input[type="number"] { -moz-appearance: textfield; }
 .screen-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; }
 .screen-header h2 { font-size: 1.1rem; font-weight: 700; }
 .stats-content { padding: 0 20px 40px; }
-.donut-chart-wrapper { position: relative; width: 220px; height: 220px; margin: 20px auto; }
+.donut-chart-wrapper { position: relative; width: min(280px, 78vw); aspect-ratio: 1; margin: 20px auto; }
+#donut-chart { display: block; width: 100%; height: 100%; }
 .donut-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); text-align: center; }
 .donut-label { font-size: .7rem; color: var(--text3); display: block; }
-.donut-value { font-size: 1.3rem; font-weight: 800; }
+.donut-value { display: block; max-width: 120px; font-size: 1.25rem; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
 .stats-legend { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 16px; }
-.legend-item { display: flex; align-items: center; gap: 6px; font-size: .75rem; color: var(--text2); }
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: .75rem; color: var(--text2); background: var(--card); border: 1px solid var(--card-border); border-radius: 999px; padding: 8px 10px; }
+.legend-item strong { color: var(--text); font-size: .72rem; }
 .legend-dot { width: 10px; height: 10px; border-radius: 3px; }
 .stats-breakdown { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
 .breakdown-item { display: flex; align-items: center; gap: 12px; }
@@ -221,6 +223,16 @@ input[type="number"] { -moz-appearance: textfield; }
 .breakdown-amount { font-size: .85rem; font-weight: 700; }
 .breakdown-bar { height: 4px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; }
 .breakdown-bar-fill { height: 100%; border-radius: 2px; transition: width .6s; }
+
+@media (max-width: 380px) {
+  .stats-content { padding-inline: 16px; }
+  .donut-chart-wrapper { width: min(250px, 82vw); margin-block: 14px; }
+  .donut-value { max-width: 105px; font-size: 1.05rem; }
+  .stats-legend { justify-content: stretch; }
+  .legend-item { flex: 1 1 calc(50% - 10px); justify-content: center; }
+  .breakdown-top { gap: 12px; }
+  .breakdown-amount { text-align: right; overflow-wrap: anywhere; }
+}
 
 /* ===== HISTORY ===== */
 .history-content { padding: 0 20px 40px; }
