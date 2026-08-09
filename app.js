@@ -26,7 +26,12 @@ const DEFAULT_STATE = {
   goals: [],
   recurringExpenses: [],
   extraIncome: 0,
-  lastRecurringRun: ''
+  lastRecurringRun: '',
+  cardSync: {
+    enabled: false,
+    lastSyncAt: null,
+    processedIds: []
+  }
 };
 let state = { ...DEFAULT_STATE };
 
@@ -37,6 +42,8 @@ function loadState() {
   state.goals = state.goals || [];
   state.recurringExpenses = state.recurringExpenses || [];
   state.expenses = state.expenses || [];
+  state.cardSync = { ...DEFAULT_STATE.cardSync, ...(state.cardSync || {}) };
+  state.cardSync.processedIds = Array.isArray(state.cardSync.processedIds) ? state.cardSync.processedIds : [];
   applyTheme();
   processRecurringExpenses();
 }
@@ -78,15 +85,195 @@ function getWeekExpenses() {
 }
 function applyTheme() { document.body.classList.toggle('light-theme', state.theme === 'light'); }
 
-function makeExpense(amount, description, category, timestamp = Date.now(), recurringId = null) {
+function makeExpense(amount, description, category, timestamp = Date.now(), recurringId = null, paymentMethod = 'cash', externalId = null) {
   return {
     id: Date.now().toString(36) + Math.random().toString(36).substr(2, 5),
     amount,
     description,
     category,
     timestamp,
-    recurringId
+    recurringId,
+    paymentMethod,
+    externalId
   };
+}
+
+// ===== CARD PURCHASE SYNC =====
+// A bank connector can call window.dispatchEvent(new CustomEvent('card-purchase', {
+//   detail: { id, amount, description, date, merchant }
+// })) or post a message with type CARD_PURCHASE.
+function parseExternalAmount(value) {
+  if (typeof value === 'number') return Math.abs(value);
+  let raw = String(value ?? '').trim().replace(/[^\d,.-]/g, '');
+  if (!raw) return 0;
+  const negative = raw.startsWith('-');
+  raw = raw.replace(/-/g, '');
+  const comma = raw.lastIndexOf(',');
+  const dot = raw.lastIndexOf('.');
+  if (comma >= 0 && dot >= 0) {
+    const decimalSeparator = comma > dot ? ',' : '.';
+    const thousandsSeparator = decimalSeparator === ',' ? '.' : ',';
+    raw = raw.replaceAll(thousandsSeparator, '').replace(decimalSeparator, '.');
+  } else if (comma >= 0) {
+    raw = comma && raw.length - comma - 1 <= 2 ? raw.replace(',', '.') : raw.replaceAll(',', '');
+  } else if ((raw.match(/\./g) || []).length > 1) {
+    raw = raw.replaceAll('.', '');
+  }
+  const amount = Number.parseFloat(raw);
+  return Number.isFinite(amount) ? Math.abs(negative ? -amount : amount) : 0;
+}
+
+function parseExternalDate(value) {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'number') return value < 100000000000 ? value * 1000 : value;
+  const raw = String(value ?? '').trim();
+  const match = raw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})/);
+  if (match) {
+    const year = Number(match[3].length === 2 ? `20${match[3]}` : match[3]);
+    return new Date(year, Number(match[2]) - 1, Number(match[1])).getTime();
+  }
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : Date.now();
+}
+
+function inferCardCategory(description) {
+  const text = String(description || '').toLowerCase();
+  const rules = [
+    ['food', /restaurant|restaurante|comida|supermerc|delivery|uber eats|rappi|didi food|cafe|cafeter/],
+    ['transport', /uber(?! eats)|taxi|gasolin|combustible|estacionamiento|parking|metro|transporte|cabify/],
+    ['clothing', /ropa|fashion|zara|nike|adidas|vestir|calzado/],
+    ['entertainment', /netflix|spotify|cine|cinema|juego|steam|playstation|teatro|entreten/],
+    ['health', /farmacia|medic|hospital|salud|dentist|gym|gimnas/],
+    ['home', /hogar|homecenter|ikea|ferreter|alquiler|renta|servicio|electric|agua|gas/],
+    ['education', /universidad|colegio|curso|udemy|educacion|libro|librer/]
+  ];
+  return rules.find(([, pattern]) => pattern.test(text))?.[0] || 'other';
+}
+
+function getCardPurchaseKey(transaction) {
+  const externalId = transaction.id || transaction.transactionId || transaction.reference || transaction.referencia;
+  if (externalId) return `id:${String(externalId).trim()}`;
+  return `fingerprint:${parseExternalDate(transaction.date || transaction.timestamp)}|${parseExternalAmount(transaction.amount)}|${String(transaction.description || transaction.merchant || '').trim().toLowerCase()}`;
+}
+
+function addCardTransaction(transaction, options = {}) {
+  if (!state.cardSync.enabled && !options.force) return false;
+  const amount = parseExternalAmount(transaction?.amount ?? transaction?.monto ?? transaction?.value);
+  if (amount <= 0) return false;
+  const description = String(transaction.description || transaction.merchant || transaction.comercio || 'Compra con tarjeta').trim();
+  const timestamp = parseExternalDate(transaction.date || transaction.timestamp || transaction.fecha);
+  const purchaseKey = getCardPurchaseKey(transaction);
+  const alreadyProcessed = state.cardSync.processedIds.includes(purchaseKey) || state.expenses.some(exp => exp.externalId === purchaseKey);
+  if (alreadyProcessed) return false;
+
+  state.expenses.push(makeExpense(
+    amount,
+    description,
+    transaction.category || inferCardCategory(description),
+    timestamp,
+    null,
+    'card',
+    purchaseKey
+  ));
+  state.cardSync.processedIds = [...state.cardSync.processedIds, purchaseKey].slice(-1000);
+  state.cardSync.lastSyncAt = Date.now();
+  saveState();
+  refreshAll();
+  if (!$('history-screen').classList.contains('hidden')) renderHistory();
+  if (!options.silent) showToast(`Compra detectada: ${formatMoney(amount)}`);
+  return true;
+}
+
+function processCardPurchaseUrl() {
+  if (typeof window === 'undefined' || !window.location?.search) return;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('finanzapp') !== 'card') return;
+  const amount = params.get('amount');
+  const merchant = params.get('merchant') || 'Compra con Apple Pay';
+  if (!amount) return;
+
+  state.cardSync.enabled = true;
+  addCardTransaction({
+    id: params.get('id') || '',
+    amount,
+    description: merchant,
+    date: params.get('date') || Date.now()
+  }, { force: true });
+  if (window.history?.replaceState) window.history.replaceState({}, document.title, window.location.pathname);
+}
+
+function handleCardPurchaseMessage(event) {
+  const data = event.detail || event.data;
+  if (!data || !['CARD_PURCHASE', 'card-purchase'].includes(data.type)) return;
+  if (event.data && event.source !== window && event.origin !== window.location.origin && event.origin !== 'null') return;
+  addCardTransaction(data.transaction || data.payload || data);
+}
+
+function updateCardSyncUI() {
+  const toggle = $('card-sync-toggle');
+  const status = $('card-sync-status');
+  if (!toggle || !status) return;
+  const enabled = state.cardSync.enabled;
+  toggle.textContent = enabled ? 'Desactivar' : 'Activar';
+  status.textContent = enabled
+    ? 'Detector activo. Esperando compras de Apple Pay/Atajos o una importacion CSV.'
+    : 'Activa esta opcion y configura Atajos para recibir tus compras de Apple Pay.';
+  status.classList.toggle('is-active', enabled);
+}
+
+function toggleCardSync() {
+  state.cardSync.enabled = !state.cardSync.enabled;
+  saveState();
+  updateCardSyncUI();
+  showToast(state.cardSync.enabled ? 'Deteccion de tarjeta activada' : 'Deteccion de tarjeta desactivada');
+}
+
+function parseCsvLine(line, separator) {
+  const cells = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    if (char === '"' && line[i + 1] === '"') { cell += '"'; i += 1; }
+    else if (char === '"') quoted = !quoted;
+    else if (char === separator && !quoted) { cells.push(cell.trim()); cell = ''; }
+    else cell += char;
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
+function importCardCsv(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    const lines = String(reader.result || '').split(/\r?\n/).filter(line => line.trim());
+    if (lines.length < 2) return showToast('El CSV no tiene movimientos');
+    const separator = lines[0].includes(';') ? ';' : ',';
+    const headers = parseCsvLine(lines[0], separator).map(header => header.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+    const findColumn = names => headers.findIndex(header => names.some(name => header.includes(name)));
+    const idIndex = findColumn(['id', 'transaction', 'referencia', 'reference']);
+    const dateIndex = findColumn(['fecha', 'date', 'posted']);
+    const descriptionIndex = findColumn(['descripcion', 'description', 'comercio', 'merchant', 'concepto']);
+    const amountIndex = findColumn(['monto', 'amount', 'importe', 'valor', 'debit', 'cargo']);
+    if (amountIndex < 0) return showToast('No encontre una columna de monto');
+
+    state.cardSync.enabled = true;
+    let added = 0;
+    lines.slice(1).forEach(line => {
+      const cells = parseCsvLine(line, separator);
+      const addedTransaction = addCardTransaction({
+        id: idIndex >= 0 ? cells[idIndex] : '',
+        date: dateIndex >= 0 ? cells[dateIndex] : '',
+        description: descriptionIndex >= 0 ? cells[descriptionIndex] : 'Compra con tarjeta',
+        amount: cells[amountIndex]
+      }, { silent: true, force: true });
+      if (addedTransaction) added += 1;
+    });
+    saveState();
+    updateCardSyncUI();
+    showToast(added ? `${added} compra${added === 1 ? '' : 's'} importada${added === 1 ? '' : 's'}` : 'No hay compras nuevas');
+  };
+  reader.readAsText(file, 'UTF-8');
 }
 
 function processRecurringExpenses() {
@@ -234,10 +421,10 @@ function deleteRecurring(id) {
 }
 
 function exportCsv() {
-  const rows = [['Fecha', 'Categoria', 'Descripcion', 'Monto']];
+  const rows = [['Fecha', 'Categoria', 'Descripcion', 'Monto', 'Metodo']];
   state.expenses.forEach(exp => {
     const cat = CATEGORIES.find(c => c.id === exp.category) || CATEGORIES[7];
-    rows.push([new Date(exp.timestamp).toLocaleString('es-ES'), cat.name, exp.description || cat.name, exp.amount]);
+    rows.push([new Date(exp.timestamp).toLocaleString('es-ES'), cat.name, exp.description || cat.name, exp.amount, exp.paymentMethod === 'card' ? 'Tarjeta' : 'Manual']);
   });
   const csv = rows.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -259,6 +446,7 @@ function initSplash() {
     $('app').classList.remove('hidden');
     setTimeout(() => { $('splash-screen').style.display = 'none'; }, 500);
     loadState();
+    processCardPurchaseUrl();
     if (state.salary > 0) { showDashboard(); } else { showSetup(); }
   }, 2200);
 }
@@ -375,13 +563,14 @@ function renderTransactions(limit = 5) {
     const date = new Date(exp.timestamp);
     const dateStr = date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
     const timeStr = date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    const paymentLabel = exp.paymentMethod === 'card' ? 'Tarjeta · ' : '';
     return `<div class="transaction-item" data-id="${exp.id}" onclick="openEditExpense('${exp.id}')">
       <div class="transaction-icon" style="background:${cat.color}20;color:${cat.color}">
         <i class="fas ${cat.icon}"></i>
       </div>
       <div class="transaction-info">
         <div class="transaction-name">${exp.description || cat.name}</div>
-        <div class="transaction-category">${cat.name}</div>
+        <div class="transaction-category">${paymentLabel}${cat.name}</div>
       </div>
       <div class="transaction-right">
         <div class="transaction-amount">-${formatMoney(exp.amount)}</div>
@@ -615,13 +804,14 @@ function renderHistory() {
     const date = new Date(exp.timestamp);
     const dateStr = date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
     const timeStr = date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    const paymentLabel = exp.paymentMethod === 'card' ? 'Tarjeta · ' : '';
     return `<div class="transaction-item" data-id="${exp.id}" onclick="openEditExpense('${exp.id}')">
       <div class="transaction-icon" style="background:${cat.color}20;color:${cat.color}">
         <i class="fas ${cat.icon}"></i>
       </div>
       <div class="transaction-info">
         <div class="transaction-name">${exp.description || cat.name}</div>
-        <div class="transaction-category">${cat.name}</div>
+        <div class="transaction-category">${paymentLabel}${cat.name}</div>
       </div>
       <div class="transaction-right">
         <div class="transaction-amount">-${formatMoney(exp.amount)}</div>
@@ -660,7 +850,7 @@ function initDynamicSelects() {
 }
 
 // ===== SETTINGS =====
-function openSettings() { $('settings-modal').classList.remove('hidden'); }
+function openSettings() { $('settings-modal').classList.remove('hidden'); updateCardSyncUI(); }
 function closeSettings() { $('settings-modal').classList.add('hidden'); $('edit-salary-form').style.display = 'none'; }
 
 // ===== CONFIRM DIALOG =====
@@ -688,6 +878,13 @@ function setActiveNav(tab) {
 
 // ===== EVENT LISTENERS =====
 function initEvents() {
+  // Card sync: receives purchases from a bank connector/browser extension.
+  window.addEventListener('card-purchase', handleCardPurchaseMessage);
+  window.addEventListener('message', handleCardPurchaseMessage);
+  window.addEventListener('storage', event => {
+    if (event.key !== 'finanzapp_card_purchase' || !event.newValue) return;
+    try { handleCardPurchaseMessage({ data: JSON.parse(event.newValue), source: window, origin: window.location.origin }); } catch (_) { /* Ignore malformed connector data. */ }
+  });
   // FAB
   $('fab-btn').addEventListener('click', openExpenseModal);
   // Modal close
@@ -712,6 +909,13 @@ function initEvents() {
   $('settings-btn').addEventListener('click', openSettings);
   $('close-settings-btn').addEventListener('click', closeSettings);
   $('settings-overlay').addEventListener('click', closeSettings);
+  $('card-sync-toggle').addEventListener('click', toggleCardSync);
+  $('import-card-btn').addEventListener('click', () => $('card-import-input').click());
+  $('card-import-input').addEventListener('change', event => {
+    const file = event.target.files?.[0];
+    if (file) importCardCsv(file);
+    event.target.value = '';
+  });
   $('new-salary-input').addEventListener('input', () => { formatMoneyField($('new-salary-input')); });
   $('edit-salary-btn').addEventListener('click', () => {
     const form = $('edit-salary-form');
@@ -743,7 +947,7 @@ function initEvents() {
   $('export-csv-btn').addEventListener('click', exportCsv);
   $('clear-expenses-btn').addEventListener('click', () => {
     showConfirm('¿Borrar todos los gastos?', 'Se eliminarán todos tus movimientos registrados.', () => {
-      state.expenses = []; saveState(); closeSettings(); refreshAll(); renderHistory();
+      state.expenses = []; state.cardSync.processedIds = []; saveState(); closeSettings(); refreshAll(); renderHistory();
       showToast('Gastos eliminados');
     });
   });
