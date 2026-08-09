@@ -226,6 +226,8 @@ input[type="number"] { -moz-appearance: textfield; }
 /* ===== SETTINGS ===== */
 .settings-group { display: flex; flex-direction: column; gap: 2px; }
 .settings-item { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--card-border); }
+.settings-hint { margin: -4px 0 8px; color: var(--text3); font-size: .72rem; line-height: 1.45; }
+.settings-hint.is-active { color: var(--success); }
 .settings-item:last-child { border: none; }
 .settings-item-info { display: flex; align-items: center; gap: 12px; color: var(--text2); }
 .settings-item-info i { width: 20px; text-align: center; }
